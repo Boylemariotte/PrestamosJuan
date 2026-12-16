@@ -1086,7 +1086,8 @@ const CreditoDetalle = ({ credito: creditoInicial, clienteId, cliente, onClose, 
       case 'quincenal':
         return cuotasPagadas >= 3;
       case 'mensual':
-        return cuotasPagadas >= 2;
+        // Mensual: se puede renovar desde que la primera cuota está paga
+        return cuotasPagadas >= 1;
       default:
         return false;
     }
