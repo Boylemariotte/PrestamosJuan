@@ -176,6 +176,11 @@ const CreditoDetalle = ({ credito: creditoInicial, clienteId, cliente, onClose, 
   // Estados para el refactor de pagos/multas en grilla
   const [cuotaParaPagar, setCuotaParaPagar] = useState(null);
   const [multaParaPagar, setMultaParaPagar] = useState(null);
+  // Fecha del último pago/abono de cuota registrado mientras este detalle está abierto.
+  // Si luego se paga una multa, se propone esa misma fecha para que ambos pagos caigan
+  // en el mismo Día de Cobro (p. ej. cobros registrados la noche anterior con fecha del día siguiente).
+  // Si no se ha registrado ningún pago de cuota, la multa se propone con la fecha de hoy.
+  const [fechaUltimoPagoCuota, setFechaUltimoPagoCuota] = useState(null);
   const [mostrarModalNuevaMulta, setMostrarModalNuevaMulta] = useState(false);
   const [multaParaEditar, setMultaParaEditar] = useState(null);
   const [procesandoPago, setProcesandoPago] = useState(false);
@@ -663,6 +668,7 @@ const CreditoDetalle = ({ credito: creditoInicial, clienteId, cliente, onClose, 
       setProcesandoPago(true);
       skipSyncNext.current = true;
       await agregarAbono(clienteId, credito.id, parseFloat(valorAbono), descripcionAbono, fechaAbono);
+      setFechaUltimoPagoCuota(fechaAbono);
       const response = await api.get(`/creditos/${credito.id}`);
       if (response.success) setCreditoActualizado(response.data);
       // Solo limpiar/cerrar el formulario si el abono realmente se guardó
@@ -902,6 +908,7 @@ const CreditoDetalle = ({ credito: creditoInicial, clienteId, cliente, onClose, 
       skipSyncNext.current = true;
       // Siempre agregamos como abono para mantener el historial visual y la lógica de asignación específica
       await agregarAbono(clienteId, credito.id, valorNumerico, descFinal, fecha);
+      if (fecha) setFechaUltimoPagoCuota(fecha);
       const response = await api.get(`/creditos/${credito.id}`);
       if (response.success) setCreditoActualizado(response.data);
       setCuotaParaPagar(null);
@@ -1465,6 +1472,7 @@ const CreditoDetalle = ({ credito: creditoInicial, clienteId, cliente, onClose, 
           {multaParaPagar && (
             <ModalPagoMulta
               multa={multaParaPagar}
+              fechaInicial={fechaUltimoPagoCuota}
               onClose={() => setMultaParaPagar(null)}
               onConfirm={handleConfirmarPagoMulta}
               procesando={procesandoPago}
@@ -1730,10 +1738,14 @@ const ModalPago = ({ cuota, onClose, onConfirm, procesando = false }) => {
   );
 };
 
-const ModalPagoMulta = ({ multa, onClose, onConfirm, procesando = false }) => {
+const ModalPagoMulta = ({ multa, fechaInicial = null, onClose, onConfirm, procesando = false }) => {
   const { multa: multaData, valorPendiente } = multa;
   const [valor, setValor] = useState(valorPendiente || '');
-  const [fecha, setFecha] = useState(obtenerFechaHoy());
+  const fechaPropuesta = (typeof fechaInicial === 'string' && fechaInicial)
+    ? fechaInicial.split('T')[0]
+    : obtenerFechaHoy();
+  const [fecha, setFecha] = useState(fechaPropuesta);
+  const usaFechaDePagoCuota = fechaPropuesta !== obtenerFechaHoy();
   const [descripcion, setDescripcion] = useState('');
 
   const handleSubmit = (e) => {
@@ -1776,6 +1788,11 @@ const ModalPagoMulta = ({ multa, onClose, onConfirm, procesando = false }) => {
               className="w-full border rounded p-2"
               disabled={procesando}
             />
+            {usaFechaDePagoCuota && fecha === fechaPropuesta && (
+              <p className="text-xs text-blue-600 mt-1">
+                Se propone la fecha del pago de cuota que acaba de registrar ({fechaPropuesta}), para que ambos salgan el mismo día de cobro.
+              </p>
+            )}
           </div>
           <div>
             <label className="block text-xs font-bold text-gray-700 mb-1">Descripción (Opcional)</label>

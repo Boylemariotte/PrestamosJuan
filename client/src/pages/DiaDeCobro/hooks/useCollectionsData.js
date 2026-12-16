@@ -382,8 +382,14 @@ export const useCollectionsData = ({
         todosLosClientes.forEach(cliente => {
             if (!cliente.creditos || !cliente.id) return;
             cliente.creditos.forEach(credito => {
-                if (!credito || credito.renovado || credito.desactivado || !credito.cuotas) return;
+                if (!credito || credito.desactivado || !credito.cuotas) return;
 
+                // Créditos renovados: sus multas pendientes se quedan en el crédito anterior.
+                // Si el cliente paga una de esas multas, ese dinero también se recogió ese día,
+                // así que solo se cuentan sus abonos de multa (no cuotas) en lo recogido.
+                const soloMultas = !!credito.renovado;
+
+                if (!soloMultas) {
                 // Para clientes finalizados, verificar si pagaron hoy
                 const estadoCredito = determinarEstadoCredito(credito.cuotas, credito);
                 if (estadoCredito === 'finalizado') {
@@ -433,6 +439,7 @@ export const useCollectionsData = ({
                         });
                     }
                 });
+                } // fin if (!soloMultas)
 
                 if (credito.abonosMulta) {
                     credito.abonosMulta.filter(am => (am.fecha ? (typeof am.fecha === 'string' ? am.fecha.split('T')[0] : format(new Date(am.fecha), 'yyyy-MM-dd')) : null) === fechaSeleccionadaStr).forEach(am => {
