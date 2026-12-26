@@ -34,7 +34,12 @@ export const AppProvider = ({ children }) => {
   const [carteras, setCarteras] = useState([]);
   const [loading, setLoading] = useState(true);
   const [lastSyncTime, setLastSyncTime] = useState(Date.now());
-  const isFetchingRef = useRef(false);
+  // Recarga en curso (promesa) y marca de "hay que volver a recargar al terminar".
+  // Antes, una recarga pedida mientras otra estaba en curso se descartaba: si un pago
+  // (p. ej. de multa) se guardaba durante esa recarga, la pantalla quedaba con datos
+  // viejos y el pago no aparecía en el Día de Cobro hasta recargar la página.
+  const fetchPromiseRef = useRef(null);
+  const refetchPendienteRef = useRef(false);
 
   // Función para cargar todos los datos
   const fetchData = useCallback(async () => {
@@ -44,13 +49,34 @@ export const AppProvider = ({ children }) => {
       return;
     }
 
-    // Evitar llamadas concurrentes
-    if (isFetchingRef.current) return;
-    isFetchingRef.current = true;
+    // Evitar llamadas concurrentes, pero sin perder la petición: si ya hay una recarga
+    // en curso, se marca para repetirla al terminar (con datos posteriores al cambio)
+    // y quien la pidió espera esa misma promesa.
+    if (fetchPromiseRef.current) {
+      refetchPendienteRef.current = true;
+      return fetchPromiseRef.current;
+    }
 
+    const ejecutar = async () => {
+      try {
+        setLoading(true);
+        do {
+          refetchPendienteRef.current = false;
+          await cargarDatos();
+        } while (refetchPendienteRef.current);
+      } finally {
+        setLoading(false);
+        fetchPromiseRef.current = null;
+      }
+    };
+
+    fetchPromiseRef.current = ejecutar();
+    return fetchPromiseRef.current;
+  }, [isAuthenticated]);
+
+  // Carga única de todos los datos (la usa fetchData)
+  const cargarDatos = async () => {
     try {
-      setLoading(true);
-
       // Lanzar todas las peticiones en paralelo: el tiempo total pasa de la
       // suma de todas a solo la más lenta
       // Nota: Domiciliarios no ven caja según PERMISSIONS en Persona.js
@@ -86,11 +112,8 @@ export const AppProvider = ({ children }) => {
       } else {
         console.error('Error cargando datos iniciales:', error);
       }
-    } finally {
-      setLoading(false);
-      isFetchingRef.current = false;
     }
-  }, [isAuthenticated]);
+  };
 
   // Cargar datos cuando el usuario esté autenticado
   useEffect(() => {
