@@ -49,7 +49,7 @@ const RecobroCard = ({ todasLasMultas, onNuevaMulta, onPagarMulta, onEditarMulta
                   <span className={textColor}>
                     {multa.nroCuota ? `Cuota #${multa.nroCuota}` : 'Multa'}
                   </span>
-                  <span className={textColor}>{fechaFormateada}</span>
+                  <span className={textColor} title="Fecha en que se creó la multa">Creada {fechaFormateada}</span>
                 </div>
                 <div className={`font-bold text-sm mt-1 ${textColorDark}`}>
                   {formatearMoneda(multa.valor)}
@@ -57,6 +57,11 @@ const RecobroCard = ({ todasLasMultas, onNuevaMulta, onPagarMulta, onEditarMulta
                 {multa.saldoPendiente !== undefined && multa.saldoPendiente > 0 && (
                   <div className={`text-xs mt-1 ${textColorLight}`}>
                     Pendiente: {formatearMoneda(multa.saldoPendiente)}
+                  </div>
+                )}
+                {multa.fechasPago?.length > 0 && (
+                  <div className={`text-xs mt-1 font-semibold ${textColor}`} title="Fecha del pago: es el día de cobro donde aparece">
+                    {esPagada ? 'Pagada el' : 'Abonos el'} {multa.fechasPago.map(f => formatearFechaCorta(f)).join(', ')}
                   </div>
                 )}
                 {multa.motivo && (

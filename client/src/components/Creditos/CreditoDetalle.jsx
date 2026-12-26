@@ -177,9 +177,8 @@ const CreditoDetalle = ({ credito: creditoInicial, clienteId, cliente, onClose, 
   const [cuotaParaPagar, setCuotaParaPagar] = useState(null);
   const [multaParaPagar, setMultaParaPagar] = useState(null);
   // Fecha del último pago/abono de cuota registrado mientras este detalle está abierto.
-  // Si luego se paga una multa, se propone esa misma fecha para que ambos pagos caigan
-  // en el mismo Día de Cobro (p. ej. cobros registrados la noche anterior con fecha del día siguiente).
-  // Si no se ha registrado ningún pago de cuota, la multa se propone con la fecha de hoy.
+  // Al pagar una multa se propone siempre la fecha de hoy; si esta fecha de cuota es distinta,
+  // el modal de multa solo avisa y ofrece usarla (no la aplica sola).
   const [fechaUltimoPagoCuota, setFechaUltimoPagoCuota] = useState(null);
   const [mostrarModalNuevaMulta, setMostrarModalNuevaMulta] = useState(false);
   const [multaParaEditar, setMultaParaEditar] = useState(null);
@@ -968,6 +967,10 @@ const CreditoDetalle = ({ credito: creditoInicial, clienteId, cliente, onClose, 
       const saldoPendiente = multa.valor - totalAbonado;
       const pagada = saldoPendiente <= 0;
       const parcialmentePagada = totalAbonado > 0 && saldoPendiente > 0;
+      // Fechas (YYYY-MM-DD) en que se pagó/abonó esta multa: son las que usa el Día de Cobro
+      const fechasPago = [...new Set(abonosDeEstaMulta
+        .map(a => a.fecha ? (typeof a.fecha === 'string' ? a.fecha.split('T')[0] : new Date(a.fecha).toISOString().split('T')[0]) : null)
+        .filter(Boolean))].sort();
 
       // Extraer nroCuota del motivo si existe (formato: "motivo (Ref. Cuota #X)")
       let nroCuota = null;
@@ -985,6 +988,7 @@ const CreditoDetalle = ({ credito: creditoInicial, clienteId, cliente, onClose, 
         nroCuota,
         pagada,
         parcialmentePagada,
+        fechasPago,
         totalAbonado,
         saldoPendiente: saldoPendiente > 0 ? saldoPendiente : 0
       };
@@ -1742,11 +1746,13 @@ const ModalPago = ({ cuota, onClose, onConfirm, procesando = false }) => {
 const ModalPagoMulta = ({ multa, fechaInicial = null, onClose, onConfirm, procesando = false }) => {
   const { multa: multaData, valorPendiente } = multa;
   const [valor, setValor] = useState(valorPendiente || '');
-  const fechaPropuesta = (typeof fechaInicial === 'string' && fechaInicial)
-    ? fechaInicial.split('T')[0]
-    : obtenerFechaHoy();
-  const [fecha, setFecha] = useState(fechaPropuesta);
-  const usaFechaDePagoCuota = fechaPropuesta !== obtenerFechaHoy();
+  // El pago de la multa se propone SIEMPRE con la fecha de hoy (el día en que se recibe el dinero,
+  // que es el día de cobro donde debe sumarse). Si en este detalle se acaba de registrar un pago de
+  // cuota con otra fecha, solo se avisa y se ofrece usarla; no se aplica sola.
+  const hoy = obtenerFechaHoy();
+  const [fecha, setFecha] = useState(hoy);
+  const fechaCuotaReciente = (typeof fechaInicial === 'string' && fechaInicial) ? fechaInicial.split('T')[0] : null;
+  const cuotaConOtraFecha = fechaCuotaReciente && fechaCuotaReciente !== hoy;
   const [descripcion, setDescripcion] = useState('');
 
   const handleSubmit = (e) => {
@@ -1789,10 +1795,32 @@ const ModalPagoMulta = ({ multa, fechaInicial = null, onClose, onConfirm, proces
               className="w-full border rounded p-2"
               disabled={procesando}
             />
-            {usaFechaDePagoCuota && fecha === fechaPropuesta && (
-              <p className="text-xs text-blue-600 mt-1">
-                Se propone la fecha del pago de cuota que acaba de registrar ({fechaPropuesta}), para que ambos salgan el mismo día de cobro.
-              </p>
+            <p className="text-xs text-gray-500 mt-1">
+              El pago aparecerá en el Día de Cobro de esta fecha.
+            </p>
+            {cuotaConOtraFecha && (
+              <div className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded p-2 mt-2">
+                El pago de cuota que acaba de registrar quedó con fecha {formatearFechaCorta(fechaCuotaReciente)}.
+                {fecha !== fechaCuotaReciente ? (
+                  <button
+                    type="button"
+                    onClick={() => setFecha(fechaCuotaReciente)}
+                    className="block mt-1 font-semibold text-blue-700 underline"
+                    disabled={procesando}
+                  >
+                    Usar {formatearFechaCorta(fechaCuotaReciente)} también para la multa
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setFecha(hoy)}
+                    className="block mt-1 font-semibold text-blue-700 underline"
+                    disabled={procesando}
+                  >
+                    Volver a la fecha de hoy ({formatearFechaCorta(hoy)})
+                  </button>
+                )}
+              </div>
             )}
           </div>
           <div>
